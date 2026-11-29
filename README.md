@@ -289,6 +289,8 @@ Comprehensive CI workflow that runs tests, linting, and documentation checks.
 - `repo` (string): GitHub repository. Default: current repository
 - `conan_version` (string): Conan version. Default: "2.22.2"
 - `dir` (string): Conan package directory. Default: "."
+- `macos_timeout_minutes` (number): Cancel the macOS test job if it runs longer
+  than this. Default: 15
 
 **Usage:**
 
@@ -393,6 +395,8 @@ Creates Conan packages for the platforms and architectures libhal supports.
   ARMv6-M (Cortex-M0, M0+, M1) is skipped. Default: `false`
 - `llvm_profile` (string): Compiler profile for the LLVM builds, e.g.
   "hal/tc/llvm-23". Default: "hal/tc/llvm"
+- `macos_timeout_minutes` (number): Cancel the macOS job if it runs longer than
+  this. Default: 15
 - `extra_conan_arguments` (string): Extra arguments for `conan create`.
   Default: ""
 - `ci_ref` (string): Git ref of libhal/ci to take scripts from. Default:
@@ -528,6 +532,8 @@ Runs unit tests on multiple platforms.
 - `dir` (string): Directory containing the Conan package. Default: "."
 - `conan_version` (string): Conan version. Default: "2.22.2"
 - `config2_version` (string): conan-config2 branch/tag. Default: "main"
+- `macos_timeout_minutes` (number): Cancel the macOS job if it runs longer than
+  this. Default: 15
 
 **Deprecated Inputs (no longer used):**
 
@@ -542,7 +548,8 @@ Runs tests on:
 - Ubuntu 24.04 (x86_64, Linux)
 - macOS 15 (armv8, macOS)
 
-Each job times out after 30 minutes.
+The Ubuntu job times out after 30 minutes and the macOS job after
+`macos_timeout_minutes`.
 
 **Usage:**
 

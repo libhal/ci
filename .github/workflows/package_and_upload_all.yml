@@ -60,6 +60,10 @@ on:
         type: string
         default: hal/tc/llvm
         description: "Compiler profile for the LLVM builds, e.g. hal/tc/llvm-23"
+      macos_timeout_minutes:
+        type: number
+        default: 15
+        description: "Cancel the macOS job if it runs longer than this. Hosted macOS minutes cost several times a Linux minute, so a hung job is expensive"
 
     secrets:
       conan_remote_password:
@@ -186,6 +190,7 @@ jobs:
       remote_url: ${{ inputs.remote_url }}
       extra_conan_arguments: ${{ inputs.extra_conan_arguments }}
       build_types: ${{ needs.plan.outputs.build_types }}
+      timeout_minutes: ${{ inputs.macos_timeout_minutes }}
     secrets:
       conan_remote_user: ${{ secrets.conan_remote_user }}
       conan_remote_password: ${{ secrets.conan_remote_password }}
