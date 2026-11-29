@@ -37,6 +37,10 @@ on:
         type: string
         default: main
         description: "Set the version to pull the libhal conan-config2 info. This must be a tagged version of the config-conan2 repo"
+      macos_timeout_minutes:
+        type: number
+        default: 15
+        description: "Cancel the macOS job if it runs longer than this. Hosted macOS minutes cost several times a Linux minute, so a hung job is expensive"
 
       # ========================================================================
       # Deprecated inputs
@@ -82,7 +86,7 @@ jobs:
           #   os: Windows
 
     runs-on: ${{ matrix.runner_os }}
-    timeout-minutes: 30
+    timeout-minutes: ${{ startsWith(matrix.runner_os, 'macos') && inputs.macos_timeout_minutes || 30 }}
     env:
       VERBOSE: 1
     steps:
