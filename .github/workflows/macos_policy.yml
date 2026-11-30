@@ -1,0 +1,60 @@
+# Copyright 2026 Khalil Estell and the libhal contributors
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: 🍎 macOS runner policy
+
+on:
+  workflow_call:
+    outputs:
+      enabled:
+        description: Whether the caller should allocate macOS runners
+        value: ${{ jobs.decide.outputs.enabled }}
+
+jobs:
+  decide:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      enabled: ${{ steps.policy.outputs.enabled }}
+    steps:
+      # Only inspect commit metadata. Never execute code from the PR here.
+      - uses: actions/checkout@v4
+        if: ${{ github.event_name == 'pull_request' || github.event_name == 'pull_request_target' }}
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Decide whether macOS is enabled
+        id: policy
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action }}
+          EVENT_REF: ${{ github.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          enabled=false
+          if [[ "$EVENT_NAME" == "pull_request" || "$EVENT_NAME" == "pull_request_target" ]]; then
+            messages=$(git log --format=%B "$BASE_SHA..$HEAD_SHA")
+            if [[ "$messages" == *"[trigger-mac-action]"* ]]; then
+              enabled=true
+            fi
+          elif [[ "$EVENT_REF" == "refs/heads/main" ]]; then
+            enabled=true
+          elif [[ "$EVENT_NAME" == "release" && "$EVENT_ACTION" == "published" ]]; then
+            # Published packages must still include macOS binaries.
+            enabled=true
+          fi
+          echo "enabled=$enabled" | tee -a "$GITHUB_OUTPUT"

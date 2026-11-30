@@ -39,7 +39,12 @@ on:
         default: "17"
 
 jobs:
+  macos_policy:
+    uses: ./.github/workflows/macos_policy.yml
+
   deploy_all_mac:
+    needs: macos_policy
+    if: ${{ needs.macos_policy.outputs.enabled == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -129,16 +134,16 @@ jobs:
             echo "VERSION=${{ inputs.version }}" >> $GITHUB_ENV
           fi
 
-      - name: 📦 Create `Debug` package for ${{ inputs.profile }}
+      - name: 📦 Create `Debug` package for mac-hal
         run: conan create ${{ inputs.dir }} -pr mac-hal -s build_type=Debug --version=${{ env.VERSION }} -b missing
 
-      - name: 📦 Create `RelWithDebInfo` package for ${{ inputs.profile }}
+      - name: 📦 Create `RelWithDebInfo` package for mac-hal
         run: conan create ${{ inputs.dir }} -pr mac-hal -s build_type=RelWithDebInfo --version=${{ env.VERSION }} -b missing
 
-      - name: 📦 Create `MinSizeRel` package for ${{ inputs.profile }}
+      - name: 📦 Create `MinSizeRel` package for mac-hal
         run: conan create ${{ inputs.dir }} -pr mac-hal -s build_type=MinSizeRel --version=${{ env.VERSION }} -b missing
 
-      - name: 📦 Create `Release` package for ${{ inputs.profile }}
+      - name: 📦 Create `Release` package for mac-hal
         run: conan create ${{ inputs.dir }} -pr mac-hal -s build_type=Release --version=${{ env.VERSION }} -b missing
 
       - name: 📡 Sign into JFrog Artifactory

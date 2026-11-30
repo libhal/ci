@@ -195,6 +195,24 @@ follow the same pattern as the `libhal-esp8266` library. Just replace
 > This section is missing the new way we run deployments. Specifically using the
 > deploy_all.yml along with a tag number.
 
+## macOS runner policy
+
+macOS unit tests and package builds run automatically on `main` and for
+published releases. Pull requests skip macOS unless a commit in the PR
+contains `[trigger-mac-action]` in its subject or body. For example:
+
+```bash
+git commit --allow-empty -m "Run macOS checks [trigger-mac-action]"
+git push
+```
+
+Any commit in the PR can opt in; it does not have to be the latest commit.
+The PR title and description do not opt in. Other branches skip macOS.
+A Linux job decides this before allocating a Mac runner. This policy applies
+to `tests.yml`, `package_and_upload.yml` (including calls from
+`package_and_upload_all.yml`), and the deprecated `deploy_mac.yml`.
+Linux builds continue to run for pull requests.
+
 ## Detailed Workflow Descriptions
 
 ### api_docs_gen.yml
@@ -412,7 +430,8 @@ It runs in one of two modes, picked by `version`:
 | | Check (`version: latest`, nothing uploaded) | Deploy (`version` set) |
 | --- | --- | --- |
 | Build types | `MinSizeRel` | `Debug`, `MinSizeRel`, `Release` |
-| Linux x86_64, Linux armv8, macOS armv8 (LLVM) | ✅ | ✅ |
+| Linux x86_64, Linux armv8 (LLVM) | ✅ | ✅ |
+| macOS armv8 (LLVM) | Per the [macOS policy](#macos-runner-policy) | Per the [macOS policy](#macos-runner-policy) |
 | Cortex-M (LLVM) | M0+, M3, M4F, M33F in one job | M0, M0+, M1, M3, M4, M4F, M7F, M7D, M23, M33, M33F, M35PF, M55, M85, split evenly across three jobs |
 | Cortex-M (GCC, when `modules_support_needed` is false) | M0+, M3, M4F, M33F | every Cortex-M architecture |
 
@@ -546,7 +565,7 @@ Runs unit tests on multiple platforms.
 Runs tests on:
 
 - Ubuntu 24.04 (x86_64, Linux)
-- macOS 15 (armv8, macOS)
+- macOS 15 (armv8, macOS), per the [macOS policy](#macos-runner-policy)
 
 The Ubuntu job times out after 30 minutes and the macOS job after
 `macos_timeout_minutes`.

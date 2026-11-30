@@ -72,7 +72,13 @@ on:
       conan_remote_password:
         required: false
 jobs:
+  macos_policy:
+    if: ${{ startsWith(inputs.runner_os, 'macos') }}
+    uses: ./.github/workflows/macos_policy.yml
+
   package_and_upload:
+    needs: macos_policy
+    if: ${{ !cancelled() && (!startsWith(inputs.runner_os, 'macos') || needs.macos_policy.outputs.enabled == 'true') }}
     name: ${{ inputs.name }}
     runs-on: ${{ inputs.runner_os }}
     timeout-minutes: ${{ inputs.timeout_minutes }}
