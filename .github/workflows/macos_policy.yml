@@ -28,33 +28,36 @@ jobs:
     outputs:
       enabled: ${{ steps.policy.outputs.enabled }}
     steps:
-      # Only inspect commit metadata. Never execute code from the PR here.
-      - uses: actions/checkout@v4
-        if: ${{ github.event_name == 'pull_request' || github.event_name == 'pull_request_target' }}
-        with:
-          repository: ${{ github.repository }}
-          ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 0
-          persist-credentials: false
       - name: Decide whether macOS is enabled
         id: policy
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          EVENT_ACTION: ${{ github.event.action }}
-          EVENT_REF: ${{ github.ref }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          enabled=false
-          if [[ "$EVENT_NAME" == "pull_request" || "$EVENT_NAME" == "pull_request_target" ]]; then
-            messages=$(git log --format=%B "$BASE_SHA..$HEAD_SHA")
-            if [[ "$messages" == *"[trigger-mac-action]"* ]]; then
-              enabled=true
-            fi
-          elif [[ "$EVENT_REF" == "refs/heads/main" ]]; then
-            enabled=true
-          elif [[ "$EVENT_NAME" == "release" && "$EVENT_ACTION" == "published" ]]; then
-            # Published packages must still include macOS binaries.
-            enabled=true
-          fi
-          echo "enabled=$enabled" | tee -a "$GITHUB_OUTPUT"
+        uses: actions/github-script@v9
+        with:
+          script: |
+            let enabled = false;
+            if (context.eventName === 'pull_request' ||
+                context.eventName === 'pull_request_target') {
+              const pr = context.payload.pull_request;
+              // Paginate the comparison: the PR commits endpoint caps results
+              // at 250 commits, even when pagination is requested.
+              for (let page = 1; ; page++) {
+                const { data } = await github.rest.repos.compareCommitsWithBasehead({
+                  ...context.repo,
+                  basehead: `${pr.base.sha}...${pr.head.sha}`,
+                  per_page: 100,
+                  page
+                });
+                if (data.commits.some(commit =>
+                    commit.commit.message.includes('[trigger-mac-action]'))) {
+                  enabled = true;
+                  break;
+                }
+                if (data.commits.length < 100) {
+                  break;
+                }
+              }
+            } else {
+              enabled = context.ref === 'refs/heads/main' ||
+                (context.eventName === 'release' &&
+                 context.payload.action === 'published');
+            }
+            core.setOutput('enabled', String(enabled));

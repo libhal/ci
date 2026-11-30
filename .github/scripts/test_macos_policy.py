@@ -16,7 +16,7 @@
 
 """Exercise the workflow's actual policy script against real PR histories."""
 
-import os
+import json
 import subprocess
 import tempfile
 import textwrap
@@ -24,9 +24,40 @@ import unittest
 from pathlib import Path
 
 WORKFLOW = Path(__file__).resolve().parents[1] / "workflows/macos_policy.yml"
-# The policy is the workflow's only shell step; execute it without a YAML
-# dependency so these tests also run on a stock GitHub Ubuntu runner.
-POLICY = textwrap.dedent(WORKFLOW.read_text().split("        run: |\n", 1)[1])
+# Execute the actual github-script body with a mocked API, without requiring
+# a YAML or Octokit dependency in the test environment.
+POLICY = textwrap.dedent(WORKFLOW.read_text().split("          script: |\n", 1)[1])
+HARNESS = r"""
+const assert = require('assert');
+const input = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+let calls = 0;
+const outputs = {};
+const github = { rest: { repos: {
+  async compareCommitsWithBasehead(options) {
+    calls++;
+    assert.strictEqual(options.owner, 'libhal');
+    assert.strictEqual(options.repo, 'example');
+    assert.strictEqual(options.basehead, 'base...head');
+    assert.strictEqual(options.per_page, 100);
+    if (input.failApi) throw new Error('API unavailable');
+    const start = (options.page - 1) * options.per_page;
+    return { data: { commits: input.messages.slice(start, start + 100)
+      .map(message => ({ commit: { message } })) } };
+  }
+} } };
+const context = {
+  eventName: input.event,
+  ref: input.ref,
+  repo: { owner: 'libhal', repo: 'example' },
+  payload: { action: input.action,
+    pull_request: { base: { sha: 'base' }, head: { sha: 'head' } } }
+};
+const core = { setOutput(name, value) { outputs[name] = value; } };
+const AsyncFunction = Object.getPrototypeOf(async function() {}).constructor;
+new AsyncFunction('github', 'context', 'core', input.policy)(github, context, core)
+  .then(() => console.log(JSON.stringify({ outputs, calls })))
+  .catch(error => { console.error(error); process.exitCode = 1; });
+"""
 
 
 class MacosPolicyTest(unittest.TestCase):
@@ -52,16 +83,20 @@ class MacosPolicyTest(unittest.TestCase):
                  "--allow-empty", "-m", message)
 
     def enabled(self, event="pull_request", ref="refs/pull/1/merge",
-                action="synchronize"):
-        output = self.repo / "output"
-        output.write_text("")
-        env = dict(os.environ, EVENT_NAME=event, EVENT_REF=ref,
-                   EVENT_ACTION=action, BASE_SHA=self.base,
-                   HEAD_SHA=self.git("rev-parse", "HEAD"),
-                   GITHUB_OUTPUT=str(output))
-        subprocess.run(["bash", "-e", "-o", "pipefail", "-c", POLICY],
-                       cwd=self.repo, env=env, check=True, capture_output=True)
-        return output.read_text().strip() == "enabled=true"
+                action="synchronize", messages=None, fail_api=False):
+        if messages is None:
+            log = self.git("log", "--reverse", "--format=%B%x00",
+                           f"{self.base}..HEAD")
+            messages = [message.strip() for message in log.split("\0")
+                        if message.strip()]
+        payload = dict(event=event, ref=ref, action=action, messages=messages,
+                       failApi=fail_api, policy=POLICY)
+        result = subprocess.run(["node", "-e", HARNESS], cwd=self.repo,
+                                input=json.dumps(payload), text=True,
+                                check=True, capture_output=True)
+        result = json.loads(result.stdout)
+        self.api_calls = result["calls"]
+        return result["outputs"]["enabled"] == "true"
 
     def test_main_push_runs_macos(self):
         self.assertTrue(self.enabled(event="push", ref="refs/heads/main"))
@@ -113,6 +148,23 @@ class MacosPolicyTest(unittest.TestCase):
         self.commit("[trigger-mac-action] $(touch executed)")
         self.assertTrue(self.enabled())
         self.assertFalse((self.repo / "executed").exists())
+
+    def test_marker_beyond_250_commits_opts_in(self):
+        messages = ["No marker"] * 300 + ["[trigger-mac-action]"]
+        self.assertTrue(self.enabled(messages=messages))
+        self.assertEqual(4, self.api_calls)
+
+    def test_all_pages_without_a_marker_skip_macos(self):
+        self.assertFalse(self.enabled(messages=["No marker"] * 205))
+        self.assertEqual(3, self.api_calls)
+
+    def test_main_does_not_call_the_api(self):
+        self.assertTrue(self.enabled(event="push", ref="refs/heads/main"))
+        self.assertEqual(0, self.api_calls)
+
+    def test_api_error_fails_instead_of_silently_skipping(self):
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.enabled(fail_api=True)
 
 
 if __name__ == "__main__":
