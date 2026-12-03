@@ -203,11 +203,13 @@ Generates and deploys API documentation for libhal libraries.
 
 **Inputs:**
 
-- `dir` (string): Directory containing the documentation. Default: "."
+- `dir` (string): Library directory containing `docs/`. Default: "."
 - `version` (string): Version/tag to checkout. Default: current branch name
 - `repo` (string): GitHub repository to build from. Default: current repository
 - `repo_name` (string): Repository name. Default: repository name from GitHub context
 - `dry_run` (boolean): Enable dry run mode. Default: false
+- `warnings_as_errors` (boolean): Fail on Sphinx warnings before deployment.
+  Default: false. Doxygen warning policy is set in the library's `doxygen.conf`.
 
 **Usage:**
 
