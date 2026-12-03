@@ -32,6 +32,9 @@ on:
       dry_run:
         type: boolean
         default: false
+      warnings_as_errors:
+        type: boolean
+        default: false
       api_deploy_version:
         type: string
         default: 5.x.y
@@ -53,7 +56,7 @@ jobs:
       - run: pipx install conan>=2.20.0
       - run: pip install -r ${{ inputs.dir }}/docs/requirements.txt gitpython requests
       - run: conan config install https://github.com/libhal/conan-config2.git
-      - run: conan hal docs --doc_version ${{ inputs.version }} ${{ inputs.dir }}/docs
+      - run: conan hal docs ${{ inputs.warnings_as_errors && '--warnings-as-errors' || '' }} --doc_version ${{ inputs.version }} ${{ inputs.dir }}/docs
       - name: print api docs version name
         run: echo ${{ inputs.api_deploy_version }}
       - run: wget https://raw.githubusercontent.com/libhal/ci/${{ inputs.api_deploy_version }}/.github/scripts/api_deploy.py
