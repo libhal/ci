@@ -49,6 +49,10 @@ on:
       macos_timeout_minutes:
         type: number
         default: 15
+      macos_on_pull_requests:
+        type: boolean
+        default: false
+        description: "Run the macOS jobs on every pull request, not only those whose description contains [ci mac]. For repositories that target macOS, such as libhal-mac"
 
 jobs:
   tests:
@@ -63,6 +67,7 @@ jobs:
       conan_version: ${{ inputs.conan_version }}
       dir: ${{ inputs.dir }}
       macos_timeout_minutes: ${{ inputs.macos_timeout_minutes }}
+      macos_on_pull_requests: ${{ inputs.macos_on_pull_requests }}
     secrets: inherit
 
   lint:

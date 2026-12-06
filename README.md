@@ -52,6 +52,23 @@ The repository contains the following callable workflows:
 9. `tests.yml`: Runs unit tests for a library on multiple platforms (Linux,
    macOS, and optionally Windows) with optional code coverage reporting.
 
+### macOS on pull requests
+
+Linux jobs always run. macOS runners cost about ten times as much as Linux
+runners, so on pull requests the macOS jobs are added only when it matters:
+
+- If the PR description contains `[ci mac]`, that PR runs them.
+- If the repository passes `macos_on_pull_requests: true` (an input of
+  `library_check.yml`, `tests.yml`, `package_and_upload_all.yml` and
+  `package_and_upload.yml`), every PR runs them. Use this for repositories that
+  target macOS, such as libhal-mac.
+
+Pushes to main, releases and manual runs always include macOS.
+
+The marker is read when a run starts. After adding it, push a commit to start
+a run that includes macOS. Re-running an earlier run uses the description it
+started with.
+
 ### Internal Workflows
 
 These workflows are used internally by the libhal/ci repository and are not
@@ -548,7 +565,8 @@ Runs unit tests on multiple platforms.
 Runs tests on:
 
 - Ubuntu 24.04 (x86_64, Linux)
-- macOS 15 (armv8, macOS)
+- macOS 15 (armv8, macOS), on pull requests only with `[ci mac]` in the
+  description or `macos_on_pull_requests: true`
 
 The Ubuntu job times out after 30 minutes and the macOS job after
 `macos_timeout_minutes`.
