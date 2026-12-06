@@ -70,25 +70,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner_os: ubuntu-24.04
-            arch: x86_64
-            os: Linux
-          - runner_os: macos-15
-            arch: armv8
-            os: Macos
-          # # ==================================================================
-          # # Disabled: Executing unit test binaries seg fault
-          # # ==================================================================
-          # # TODO(#95): Enable Windows
-          # - runner_os: windows-latest
-          #   arch: x86_64
-          #   os: Windows
+        # On pull requests, macOS runs only if the PR description contains
+        # `[ci mac]`. Every other event runs it.
+        runner_os: ${{ fromJSON((github.event_name != 'pull_request' || contains(github.event.pull_request.body, '[ci mac]')) && '["ubuntu-24.04", "macos-15"]' || '["ubuntu-24.04"]') }}
+        # TODO(#95): Enable windows-latest once the unit test binaries stop
+        # segfaulting.
 
     runs-on: ${{ matrix.runner_os }}
     timeout-minutes: ${{ startsWith(matrix.runner_os, 'macos') && inputs.macos_timeout_minutes || 30 }}
     env:
       VERBOSE: 1
+      TARGET_OS: ${{ startsWith(matrix.runner_os, 'macos') && 'Macos' || 'Linux' }}
+      TARGET_ARCH: ${{ startsWith(matrix.runner_os, 'macos') && 'armv8' || 'x86_64' }}
     steps:
       - uses: actions/checkout@v4.1.1
         if: ${{ inputs.version != '' }}
@@ -120,4 +113,4 @@ jobs:
         run: conan config install https://github.com/libhal/conan-config2.git --args="-b ${{ inputs.config2_version }}"
 
       - name: 🔬 Create & Run Unit Tests
-        run: conan create ${{ inputs.dir }} -s:h build_type=Debug --version=latest -pr:a hal/tc/llvm -s:h os=${{ matrix.os }} -s:h arch=${{ matrix.arch }} --build=missing -o "*:enable_clang_tidy=True"
+        run: conan create ${{ inputs.dir }} -s:h build_type=Debug --version=latest -pr:a hal/tc/llvm -s:h os=${{ env.TARGET_OS }} -s:h arch=${{ env.TARGET_ARCH }} --build=missing -o "*:enable_clang_tidy=True"

@@ -73,6 +73,9 @@ on:
         required: false
 jobs:
   package_and_upload:
+    # On pull requests, macOS runs only if the PR description contains
+    # `[ci mac]`. Every other event runs it.
+    if: ${{ !startsWith(inputs.runner_os, 'macos') || github.event_name != 'pull_request' || contains(github.event.pull_request.body, '[ci mac]') }}
     name: ${{ inputs.name }}
     runs-on: ${{ inputs.runner_os }}
     timeout-minutes: ${{ inputs.timeout_minutes }}
