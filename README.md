@@ -54,10 +54,16 @@ The repository contains the following callable workflows:
 
 ### macOS on pull requests
 
-macOS runners cost about ten times as much as Linux runners, so `tests.yml`
-and `package_and_upload.yml` skip their macOS jobs on pull requests unless the
-PR description contains `[ci mac]`. Pushes to main, releases and manual runs
-always include macOS.
+Linux jobs always run. macOS runners cost about ten times as much as Linux
+runners, so on pull requests the macOS jobs are added only when it matters:
+
+- If the PR description contains `[ci mac]`, that PR runs them.
+- If the repository passes `macos_on_pull_requests: true` (an input of
+  `library_check.yml`, `tests.yml`, `package_and_upload_all.yml` and
+  `package_and_upload.yml`), every PR runs them. Use this for repositories that
+  target macOS, such as libhal-mac.
+
+Pushes to main, releases and manual runs always include macOS.
 
 The marker is read when a run starts. After adding it, push a commit to start
 a run that includes macOS. Re-running an earlier run uses the description it
@@ -559,8 +565,8 @@ Runs unit tests on multiple platforms.
 Runs tests on:
 
 - Ubuntu 24.04 (x86_64, Linux)
-- macOS 15 (armv8, macOS), on pull requests only if the description contains
-  `[ci mac]`
+- macOS 15 (armv8, macOS), on pull requests only with `[ci mac]` in the
+  description or `macos_on_pull_requests: true`
 
 The Ubuntu job times out after 30 minutes and the macOS job after
 `macos_timeout_minutes`.

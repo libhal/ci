@@ -65,6 +65,10 @@ on:
         type: number
         default: 30
         description: "Cancel the job if it runs longer than this"
+      macos_on_pull_requests:
+        type: boolean
+        default: false
+        description: "Run the macOS jobs on every pull request, not only those whose description contains [ci mac]. For repositories that target macOS, such as libhal-mac"
 
     secrets:
       conan_remote_user:
@@ -73,9 +77,10 @@ on:
         required: false
 jobs:
   package_and_upload:
-    # On pull requests, macOS runs only if the PR description contains
-    # `[ci mac]`. Every other event runs it.
-    if: ${{ !startsWith(inputs.runner_os, 'macos') || github.event_name != 'pull_request' || contains(github.event.pull_request.body, '[ci mac]') }}
+    # Linux always runs. On pull requests, macOS runs only if the PR
+    # description contains `[ci mac]` or macos_on_pull_requests is set. Every
+    # other event runs it.
+    if: ${{ !startsWith(inputs.runner_os, 'macos') || inputs.macos_on_pull_requests || github.event_name != 'pull_request' || contains(github.event.pull_request.body, '[ci mac]') }}
     name: ${{ inputs.name }}
     runs-on: ${{ inputs.runner_os }}
     timeout-minutes: ${{ inputs.timeout_minutes }}

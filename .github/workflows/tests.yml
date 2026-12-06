@@ -41,6 +41,10 @@ on:
         type: number
         default: 15
         description: "Cancel the macOS job if it runs longer than this. Hosted macOS minutes cost several times a Linux minute, so a hung job is expensive"
+      macos_on_pull_requests:
+        type: boolean
+        default: false
+        description: "Run the macOS jobs on every pull request, not only those whose description contains [ci mac]. For repositories that target macOS, such as libhal-mac"
 
       # ========================================================================
       # Deprecated inputs
@@ -70,9 +74,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # On pull requests, macOS runs only if the PR description contains
-        # `[ci mac]`. Every other event runs it.
-        runner_os: ${{ fromJSON((github.event_name != 'pull_request' || contains(github.event.pull_request.body, '[ci mac]')) && '["ubuntu-24.04", "macos-15"]' || '["ubuntu-24.04"]') }}
+        # Linux always runs. On pull requests, macOS runs only if the PR
+        # description contains `[ci mac]` or macos_on_pull_requests is set.
+        # Every other event runs it.
+        runner_os: ${{ fromJSON((inputs.macos_on_pull_requests || github.event_name != 'pull_request' || contains(github.event.pull_request.body, '[ci mac]')) && '["ubuntu-24.04", "macos-15"]' || '["ubuntu-24.04"]') }}
         # TODO(#95): Enable windows-latest once the unit test binaries stop
         # segfaulting.
 
