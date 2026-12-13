@@ -112,6 +112,20 @@ jobs:
       api_deploy_version: ${{ github.head_ref }}
     secrets: inherit
 
+  api_libhal_v5:
+    needs: changes
+    if: ${{ needs.changes.outputs.api_docs == 'true' }}
+    uses: ./.github/workflows/api_docs_gen.yml
+    with:
+      repo_name: libhal
+      repo: libhal/libhal
+      dir: v5
+      dry_run: true
+      warnings_as_errors: true
+      version: main
+      api_deploy_version: ${{ github.head_ref }}
+    secrets: inherit
+
   library_check_libhal_v4:
     needs: changes
     if: ${{ needs.changes.outputs.library_check == 'true' }}
@@ -211,6 +225,22 @@ jobs:
       ci_ref: ${{ github.head_ref || github.ref_name }}
     secrets: inherit
 
+  # Same settings as libhal's own deploy_v5_check job
+  package-libhal_v5:
+    needs: changes
+    if: ${{ needs.changes.outputs.package_and_upload_all == 'true' }}
+    uses: ./.github/workflows/package_and_upload_all.yml
+    with:
+      library: libhal
+      repo: libhal/libhal
+      dir: v5
+      modules_support_needed: true
+      coroutine_support_needed: true
+      llvm_profile: hal/tc/llvm-23
+      conan_version: 2.33.0
+      ci_ref: ${{ github.head_ref || github.ref_name }}
+    secrets: inherit
+
   package-libhal-util:
     needs: changes
     if: ${{ needs.changes.outputs.package_and_upload_all == 'true' }}
@@ -224,7 +254,6 @@ jobs:
 
   # TODO(#95): Enable Windows
   # TODO(libhal/async_context#17): Add async-context
-  # TODO(libhal/libhal#178): Add libhal v5
   # TODO(libhal/libhal-util#87): Add libhal-util v6
 
   libhal-arm-mcu-lpc4078-demos:
