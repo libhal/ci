@@ -126,6 +126,20 @@ jobs:
       api_deploy_version: ${{ github.head_ref }}
     secrets: inherit
 
+  api_libhal-util_v6:
+    needs: changes
+    if: ${{ needs.changes.outputs.api_docs == 'true' }}
+    uses: ./.github/workflows/api_docs_gen.yml
+    with:
+      repo_name: libhal-util
+      repo: libhal/libhal-util
+      dir: v6
+      dry_run: true
+      warnings_as_errors: true
+      version: main
+      api_deploy_version: ${{ github.head_ref }}
+    secrets: inherit
+
   library_check_libhal_v4:
     needs: changes
     if: ${{ needs.changes.outputs.library_check == 'true' }}
@@ -252,9 +266,23 @@ jobs:
       ci_ref: ${{ github.head_ref || github.ref_name }}
     secrets: inherit
 
+  # Same settings as libhal-util's own v6 check job
+  package-libhal-util_v6:
+    needs: changes
+    if: ${{ needs.changes.outputs.package_and_upload_all == 'true' }}
+    uses: ./.github/workflows/package_and_upload_all.yml
+    with:
+      library: libhal-util
+      repo: libhal/libhal-util
+      dir: v6
+      modules_support_needed: true
+      llvm_profile: hal/tc/llvm-23
+      conan_version: 2.33.0
+      ci_ref: ${{ github.head_ref || github.ref_name }}
+    secrets: inherit
+
   # TODO(#95): Enable Windows
   # TODO(libhal/async_context#17): Add async-context
-  # TODO(libhal/libhal-util#87): Add libhal-util v6
 
   libhal-arm-mcu-lpc4078-demos:
     needs: changes
