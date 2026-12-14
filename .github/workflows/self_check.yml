@@ -18,7 +18,7 @@ name: ✅ Self Check
 # repositories. Each check builds a whole library, so a pull request runs as
 # few as it can:
 #
-#   - actionlint on every workflow, always;
+#   - actionlint on the workflows checked here, always;
 #   - for each workflow file the pull request changes, one check on one
 #     repository that uses it.
 #
@@ -73,7 +73,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: Download actionlint
         run: bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
-      - run: ./actionlint -color
+      # The workflows the checks below cover, and this one. The deprecated v4
+      # workflows aren't linted.
+      - run: >-
+          ./actionlint -color
+          .github/workflows/self_check.yml
+          .github/workflows/package_and_upload_all.yml
+          .github/workflows/package_and_upload.yml
+          .github/workflows/api_docs_gen.yml
+          .github/workflows/semantic_release.yml
 
   semantic_release_tests:
     name: 🧪 semantic_release.py tests
