@@ -233,8 +233,19 @@ def create_pr_or_update_branch_on_api_repo(
                 print(f"Error: Documentation not found at {source_path}")
                 return False
 
+            # Replace the version's folder rather than copying over it, so
+            # pages the new build no longer has don't stay on the site
+            if os.path.exists(dest_path):
+                print(f"Removing the previous build at {dest_path}")
+                shutil.rmtree(dest_path)
+
+            # .doctrees and .buildinfo are Sphinx's build caches; the site
+            # never serves them
             print(f"Copying documentation from {source_path} to {dest_path}")
-            shutil.copytree(source_path, dest_path, dirs_exist_ok=True)
+            shutil.copytree(
+                source_path,
+                dest_path,
+                ignore=shutil.ignore_patterns(".doctrees", ".buildinfo"))
 
             # Generate the switcher.json file
             generate_switcher_json(repo_dir, repo_name, organization)
