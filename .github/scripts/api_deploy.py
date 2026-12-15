@@ -81,15 +81,85 @@ def sort_versions_and_branches(items):
     return branches + versions
 
 
+def docs_folder(full_version: str) -> str:
+    """
+    Get the name of the folder that holds a version's docs.
+
+    Patches of a release share one folder, so 4.23.0 and 4.23.2 both go to
+    4.23. Prereleases and branches, such as 5.0.0-alpha.37 and main, get a
+    folder of their own name.
+
+    Args:
+        full_version: The version or branch, such as 4.23.2
+
+    Returns:
+        str: The folder name, such as 4.23
+    """
+    try:
+        parsed = version.parse(full_version)
+    except version.InvalidVersion:
+        return full_version
+    if parsed.is_prerelease:
+        return full_version
+    return f"{parsed.major}.{parsed.minor}"
+
+
+def read_published_versions(repo_dir: str) -> dict:
+    """
+    Read which version each docs folder holds from switcher.json.
+
+    Args:
+        repo_dir: Path to the library's directory in the API repo
+
+    Returns:
+        dict: Version by folder name, such as {"4.23": "4.23.2"}
+    """
+    switcher_path = os.path.join(repo_dir, "switcher.json")
+    published = {}
+    if not os.path.exists(switcher_path):
+        return published
+    with open(switcher_path) as f:
+        entries = json.load(f)
+    for entry in entries:
+        folder = entry["url"].rstrip("/").split("/")[-1]
+        published[folder] = entry["version"]
+    return published
+
+
+def is_older_patch(new_version: str, published_version: str) -> bool:
+    """
+    Check if new_version is an older release than the one already published.
+
+    Args:
+        new_version: The version being deployed
+        published_version: The version its folder holds, or None if it's new
+
+    Returns:
+        bool: True if deploying new_version would replace newer docs
+    """
+    if published_version is None:
+        return False
+    try:
+        return version.parse(new_version) < version.parse(published_version)
+    except version.InvalidVersion:
+        # Branches such as main have no order
+        return False
+
+
 def generate_switcher_json(repo_dir: str,
                            repo_name: str,
+                           published: dict,
                            organization: str = "libhal") -> bool:
     """
     Generate the switcher.json file by scanning the repository directory.
 
+    Each entry gives the full version, which the docs pages match to mark the
+    current one in the version menu, and the URL of the folder that holds it.
+
     Args:
         repo_dir: Path to the repository directory
         repo_name: Name of the repository
+        published: Version by folder name, from read_published_versions()
         organization: GitHub organization name
 
     Returns:
@@ -102,15 +172,18 @@ def generate_switcher_json(repo_dir: str,
         # Get all subdirectories (versions)
         version_dirs = [d for d in repo_path.iterdir() if d.is_dir()
                         and d.name != '.git']
-        versions = [d.name for d in version_dirs]
-        versions = sort_versions_and_branches(versions)
+        folders = {}
+        for version_dir in version_dirs:
+            full_version = published.get(version_dir.name, version_dir.name)
+            folders[full_version] = version_dir.name
+        versions = sort_versions_and_branches(list(folders))
 
         # Create entries for switcher.json
         entries = []
         for version in versions:
             entries.append({
                 "version": version,
-                "url": f"https://{organization}.github.io/api/{repo_name}/{version}"
+                "url": f"https://{organization}.github.io/api/{repo_name}/{folders[version]}"
             })
 
         # Write the switcher.json file
@@ -265,11 +338,21 @@ def create_pr_or_update_branch_on_api_repo(
 
             # Copy documentation to the API repo
             source_path = os.path.join(docs_dir, version)
-            dest_path = os.path.join(repo_dir, version)
+            folder = docs_folder(version)
+            dest_path = os.path.join(repo_dir, folder)
 
             if not os.path.exists(source_path):
                 print(f"Error: Documentation not found at {source_path}")
                 return False
+
+            # A deploy of an older patch, such as a re-run, must not replace
+            # the docs of a newer one
+            published = read_published_versions(repo_dir)
+            if is_older_patch(version, published.get(folder)):
+                print(f"Skipping {version}: {folder} already holds "
+                      f"{published[folder]}")
+                return True
+            published[folder] = version
 
             # Replace the version's folder rather than copying over it, so
             # pages the new build no longer has don't stay on the site
@@ -290,7 +373,8 @@ def create_pr_or_update_branch_on_api_repo(
             remove_superseded_prereleases(repo_dir, version)
 
             # Generate the switcher.json file
-            generate_switcher_json(repo_dir, repo_name, organization)
+            generate_switcher_json(
+                repo_dir, repo_name, published, organization)
 
             # Commit changes
             api_repo.git.add(A=True)
