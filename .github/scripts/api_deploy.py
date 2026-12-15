@@ -127,6 +127,44 @@ def generate_switcher_json(repo_dir: str,
         return False
 
 
+def remove_superseded_prereleases(repo_dir: str, new_version: str):
+    """
+    Remove the prerelease docs that new_version replaces.
+
+    A prerelease is replaced by any newer build of the same release. For
+    example, deploying 5.0.0-alpha.37 removes 5.0.0-alpha.36, and deploying
+    5.0.0 removes every 5.0.0 prerelease. Releases, branches such as main,
+    and newer prereleases stay. The sources of removed versions remain in
+    their GitHub releases.
+
+    Args:
+        repo_dir: Path to the library's directory in the API repo
+        new_version: The version being deployed
+    """
+    try:
+        new = version.parse(new_version)
+    except version.InvalidVersion:
+        # A branch such as main replaces nothing
+        return
+
+    for name in sorted(os.listdir(repo_dir)):
+        path = os.path.join(repo_dir, name)
+        if not os.path.isdir(path):
+            continue
+        try:
+            old = version.parse(name)
+        except version.InvalidVersion:
+            continue
+        if not old.is_prerelease:
+            continue
+        if old.release != new.release:
+            continue
+        if old >= new:
+            continue
+        print(f"Removing {name}, which {new_version} replaces")
+        shutil.rmtree(path)
+
+
 def check_existing_pr(token: str,
                       repo: str,
                       head: str,
@@ -233,8 +271,21 @@ def create_pr_or_update_branch_on_api_repo(
                 print(f"Error: Documentation not found at {source_path}")
                 return False
 
+            # Replace the version's folder rather than copying over it, so
+            # pages the new build no longer has don't stay on the site
+            if os.path.exists(dest_path):
+                print(f"Removing the previous build at {dest_path}")
+                shutil.rmtree(dest_path)
+
+            # .doctrees and .buildinfo are Sphinx's build caches; the site
+            # never serves them
             print(f"Copying documentation from {source_path} to {dest_path}")
-            shutil.copytree(source_path, dest_path, dirs_exist_ok=True)
+            shutil.copytree(
+                source_path,
+                dest_path,
+                ignore=shutil.ignore_patterns(".doctrees", ".buildinfo"))
+
+            remove_superseded_prereleases(repo_dir, version)
 
             # Generate the switcher.json file
             generate_switcher_json(repo_dir, repo_name, organization)
