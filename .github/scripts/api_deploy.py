@@ -277,13 +277,15 @@ def create_pr_or_update_branch_on_api_repo(
                 print(f"Removing the previous build at {dest_path}")
                 shutil.rmtree(dest_path)
 
-            # .doctrees and .buildinfo are Sphinx's build caches; the site
-            # never serves them
+            # .doctrees and .buildinfo are Sphinx's build caches, and the
+            # theme's *.map source maps are only read by browser developer
+            # tools. Readers never load any of them.
             print(f"Copying documentation from {source_path} to {dest_path}")
             shutil.copytree(
                 source_path,
                 dest_path,
-                ignore=shutil.ignore_patterns(".doctrees", ".buildinfo"))
+                ignore=shutil.ignore_patterns(
+                    ".doctrees", ".buildinfo", "*.map"))
 
             remove_superseded_prereleases(repo_dir, version)
 
