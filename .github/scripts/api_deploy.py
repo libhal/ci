@@ -36,6 +36,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 from pathlib import Path
 import re
 import requests
@@ -274,6 +275,89 @@ def check_existing_pr(token: str,
     return prs[0] if prs else None
 
 
+def commit_docs(api_repo,
+                api_dir: str,
+                branch_name: str,
+                repo_name: str,
+                version: str,
+                docs_dir: str,
+                organization: str,
+                commit_message: str) -> bool:
+    """
+    Commit a version's docs on top of the newest state of the deploy branch.
+
+    Each call starts again from the remote branch, so after a rejected push it
+    keeps what the other deploy pushed.
+
+    Args:
+        api_repo: Clone of the API docs repository
+        api_dir: Path to that clone
+        branch_name: The library's deploy branch
+        repo_name: Name of the library's repository
+        version: The version being deployed
+        docs_dir: Directory containing the built documentation
+        organization: GitHub organization name
+        commit_message: Message for the commit
+
+    Returns:
+        bool: False if newer docs are already published, so there is nothing
+        to push
+    """
+    api_repo.git.fetch('--prune', 'origin')
+
+    # Continue the branch if it already exists, so the push is a fast
+    # forward. Starting it from main and pulling the remote branch in
+    # fails once main has commits the branch lacks, such as another
+    # repository's merged docs.
+    start_point = "origin/main"
+    remote_branches = [ref.name for ref in api_repo.remotes.origin.refs]
+    if f"origin/{branch_name}" in remote_branches:
+        start_point = f"origin/{branch_name}"
+    print(f"Switching to branch: {branch_name} (from {start_point})")
+    api_repo.git.checkout('-B', branch_name, start_point)
+
+    # Create repo directory if it doesn't exist
+    repo_dir = os.path.join(api_dir, repo_name)
+    os.makedirs(repo_dir, exist_ok=True)
+
+    source_path = os.path.join(docs_dir, version)
+    folder = docs_folder(version)
+    dest_path = os.path.join(repo_dir, folder)
+
+    # A deploy of an older patch, such as a re-run, must not replace
+    # the docs of a newer one
+    published = read_published_versions(repo_dir)
+    if is_older_patch(version, published.get(folder)):
+        print(f"Skipping {version}: {folder} already holds "
+              f"{published[folder]}")
+        return False
+    published[folder] = version
+
+    # Replace the version's folder rather than copying over it, so
+    # pages the new build no longer has don't stay on the site
+    if os.path.exists(dest_path):
+        print(f"Removing the previous build at {dest_path}")
+        shutil.rmtree(dest_path)
+
+    # .doctrees and .buildinfo are Sphinx's build caches, and the
+    # theme's *.map source maps are only read by browser developer
+    # tools. Readers never load any of them.
+    print(f"Copying documentation from {source_path} to {dest_path}")
+    shutil.copytree(
+        source_path,
+        dest_path,
+        ignore=shutil.ignore_patterns(".doctrees", ".buildinfo", "*.map"))
+
+    remove_superseded_prereleases(repo_dir, version)
+
+    # Generate the switcher.json file
+    generate_switcher_json(repo_dir, repo_name, published, organization)
+
+    api_repo.git.add(A=True)
+    api_repo.git.commit('-m', commit_message)
+    return True
+
+
 def create_pr_or_update_branch_on_api_repo(
     version: str,
     repo_name: str,
@@ -313,77 +397,22 @@ def create_pr_or_update_branch_on_api_repo(
         print(f"Create a PR manually from branch: {branch_name}")
         return False
 
+    source_path = os.path.join(docs_dir, version)
+    if not os.path.exists(source_path):
+        print(f"Error: Documentation not found at {source_path}")
+        return False
+
+    commit_message = f"Add {repo_name} {version} API documentation"
+
     # Create a temporary directory to clone the API repo
     with tempfile.TemporaryDirectory() as temp_dir:
         try:
             print(f"Cloning {api_repo_url} into temporary directory...")
             api_repo = Repo.clone_from(api_repo_url, temp_dir)
 
-            # Continue the branch if it already exists, so the push is a fast
-            # forward. Starting it from main and pulling the remote branch in
-            # fails once main has commits the branch lacks, such as another
-            # repository's merged docs.
-            remote_branch = f"origin/{branch_name}"
-            remote_branches = [ref.name for ref in api_repo.remotes.origin.refs]
-            if remote_branch in remote_branches:
-                print(f"Switching to branch: {branch_name} ({remote_branch})")
-                api_repo.git.checkout('-B', branch_name, remote_branch)
-            else:
-                print(f"Switching to new branch: {branch_name} (from main)")
-                api_repo.git.checkout('-B', branch_name)
-
-            # Create repo directory if it doesn't exist
-            repo_dir = os.path.join(temp_dir, repo_name)
-            os.makedirs(repo_dir, exist_ok=True)
-
-            # Copy documentation to the API repo
-            source_path = os.path.join(docs_dir, version)
-            folder = docs_folder(version)
-            dest_path = os.path.join(repo_dir, folder)
-
-            if not os.path.exists(source_path):
-                print(f"Error: Documentation not found at {source_path}")
-                return False
-
-            # A deploy of an older patch, such as a re-run, must not replace
-            # the docs of a newer one
-            published = read_published_versions(repo_dir)
-            if is_older_patch(version, published.get(folder)):
-                print(f"Skipping {version}: {folder} already holds "
-                      f"{published[folder]}")
-                return True
-            published[folder] = version
-
-            # Replace the version's folder rather than copying over it, so
-            # pages the new build no longer has don't stay on the site
-            if os.path.exists(dest_path):
-                print(f"Removing the previous build at {dest_path}")
-                shutil.rmtree(dest_path)
-
-            # .doctrees and .buildinfo are Sphinx's build caches, and the
-            # theme's *.map source maps are only read by browser developer
-            # tools. Readers never load any of them.
-            print(f"Copying documentation from {source_path} to {dest_path}")
-            shutil.copytree(
-                source_path,
-                dest_path,
-                ignore=shutil.ignore_patterns(
-                    ".doctrees", ".buildinfo", "*.map"))
-
-            remove_superseded_prereleases(repo_dir, version)
-
-            # Generate the switcher.json file
-            generate_switcher_json(
-                repo_dir, repo_name, published, organization)
-
-            # Commit changes
-            api_repo.git.add(A=True)
             api_repo.git.config('user.name', 'libhal-bot')
             api_repo.git.config(
                 'user.email', 'libhal-bot@users.noreply.github.com')
-
-            commit_message = f"Add {repo_name} {version} API documentation"
-            api_repo.git.commit('-m', commit_message)
 
             # Format the URL with the token authentication
             auth_url = f"https://x-access-token:{github_token}@github.com/libhal/api.git"
@@ -396,8 +425,24 @@ def create_pr_or_update_branch_on_api_repo(
                 print("Adding remote 'origin' with access token")
                 origin = api_repo.create_remote("origin", auth_url)
 
-            print(f"Pushing branch to remote...")
-            api_repo.git.push('--set-upstream', 'origin', branch_name)
+            # A release deploys the docs of main and of its tag at about the
+            # same time, to the same branch. GitHub rejects the push that
+            # comes second, so redo that commit on top of the first one.
+            push_attempts = 5
+            for attempt in range(1, push_attempts + 1):
+                if not commit_docs(api_repo, temp_dir, branch_name, repo_name,
+                                   version, docs_dir, organization,
+                                   commit_message):
+                    return True
+                print("Pushing branch to remote...")
+                try:
+                    api_repo.git.push('--set-upstream', 'origin', branch_name)
+                    break
+                except GitCommandError as e:
+                    if attempt == push_attempts:
+                        raise
+                    print(f"Push {attempt} of {push_attempts} failed: {e}")
+                    time.sleep(5)
 
             # Check if PR already exists
             existing_pr = check_existing_pr(
@@ -469,6 +514,11 @@ def create_github_pr(
     }
 
     response = requests.post(url, headers=headers, json=data)
+    if response.status_code == 422:
+        # Another deploy may have created the pull request since we checked
+        existing_pr = check_existing_pr(token, repo, head, base)
+        if existing_pr:
+            return existing_pr
     response.raise_for_status()
     return response.json()
 

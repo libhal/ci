@@ -20,7 +20,8 @@ name: ✅ Self Check
 #
 #   - actionlint on the workflows checked here, always;
 #   - for each workflow file the pull request changes, one check on one
-#     repository that uses it.
+#     repository that uses it;
+#   - for each script with tests that it changes, those tests.
 #
 # Put `[ci full]` in the pull request description, or start this workflow by
 # hand, to also run the checks on more repositories. Combine with `[ci mac]` to
@@ -43,6 +44,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       api_docs: ${{ steps.filter.outputs.api_docs }}
+      api_deploy: ${{ steps.filter.outputs.api_deploy }}
       package_and_upload_all: ${{ steps.filter.outputs.package_and_upload_all }}
       semantic_release: ${{ steps.filter.outputs.semantic_release }}
       full: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.body, '[ci full]') }}
@@ -56,6 +58,9 @@ jobs:
             api_docs:
               - '.github/workflows/api_docs_gen.yml'
               - '.github/scripts/api_deploy.py'
+            api_deploy:
+              - '.github/scripts/api_deploy.py'
+              - '.github/scripts/test_api_deploy.py'
             package_and_upload_all:
               - '.github/workflows/package_and_upload_all.yml'
               - '.github/workflows/package_and_upload.yml'
@@ -92,6 +97,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 -m unittest discover -v -s .github/scripts -p "test_semantic_release.py"
+
+  # The api_docs_gen.yml checks below are dry runs that skip the deploy, so only
+  # these tests run api_deploy.py.
+  api_deploy_tests:
+    name: 🧪 api_deploy.py tests
+    needs: changes
+    if: ${{ needs.changes.outputs.api_deploy == 'true' || needs.changes.outputs.full == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: 3.x
+      - run: pip install gitpython packaging requests
+      - run: python3 -m unittest discover -v -s .github/scripts -p "test_api_deploy.py" --buffer
 
   # Line 5 uses this repository's 5.x.y tags; line 99 has no tags, so it isn't
   # started. Dry run: nothing is created.
