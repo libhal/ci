@@ -60,8 +60,21 @@ jobs:
       - name: print api docs version name
         run: echo ${{ inputs.api_deploy_version }}
       - run: wget https://raw.githubusercontent.com/libhal/ci/${{ inputs.api_deploy_version }}/.github/scripts/api_deploy.py
+      # This token can only write to the api repo. It expires after an hour, so
+      # create it right before the deploy.
+      - name: Create the docs bot's token
+        id: docs_bot
+        if: ${{ inputs.dry_run == false }}
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: Iv23lilB7Q26xOBMNwTT
+          private-key: ${{ secrets.API_DOCS_BOT_KEY }}
+          owner: libhal
+          repositories: api
+          permission-contents: write
+          permission-pull-requests: write
       - name: Deploy to API repo
         if: ${{ inputs.dry_run == false }}
         run: python api_deploy.py deploy --version ${{ inputs.version }} --repo-name ${{ inputs.repo_name }} --docs-dir ${{ inputs.dir }}/docs/build/
         env:
-          GITHUB_TOKEN: ${{ secrets.API_PUSH_TOKEN }}
+          GITHUB_TOKEN: ${{ steps.docs_bot.outputs.token }}

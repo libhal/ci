@@ -419,9 +419,12 @@ def create_pr_or_update_branch_on_api_repo(
             print(f"Cloning {api_repo_url} into temporary directory...")
             api_repo = Repo.clone_from(api_repo_url, temp_dir)
 
-            api_repo.git.config('user.name', 'libhal-bot')
+            # The number is the bot's GitHub user ID, which links the commit to
+            # its account
+            api_repo.git.config('user.name', 'libhal-docs-bot[bot]')
             api_repo.git.config(
-                'user.email', 'libhal-bot@users.noreply.github.com')
+                'user.email',
+                '372427345+libhal-docs-bot[bot]@users.noreply.github.com')
 
             # Format the URL with the token authentication
             auth_url = f"https://x-access-token:{github_token}@github.com/libhal/api.git"
