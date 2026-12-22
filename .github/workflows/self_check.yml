@@ -79,9 +79,13 @@ jobs:
       - name: Download actionlint
         run: bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
       # The workflows the checks below cover, and this one. The deprecated v4
-      # workflows aren't linted.
+      # workflows aren't linted. actionlint 1.7.12 doesn't know that
+      # create-github-app-token takes client-id in place of app-id, so ignore
+      # its two errors about that.
       - run: >-
           ./actionlint -color
+          -ignore 'missing input "app-id" which is required by action "actions/create-github-app-token@v3"'
+          -ignore 'input "client-id" is not defined in action "actions/create-github-app-token@v3"'
           .github/workflows/self_check.yml
           .github/workflows/package_and_upload_all.yml
           .github/workflows/package_and_upload.yml

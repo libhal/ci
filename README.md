@@ -228,6 +228,13 @@ Generates and deploys API documentation for libhal libraries.
 - `warnings_as_errors` (boolean): Fail on Sphinx warnings before deployment.
   Default: false. Doxygen warning policy is set in the library's `doxygen.conf`.
 
+**Secrets:**
+
+- `API_DOCS_BOT_KEY`: Private key of the `libhal-docs-bot` GitHub App, which
+  pushes the docs to `libhal/api` and opens the pull request. It's an
+  organization secret, so callers only need `secrets: inherit`. Dry runs don't
+  use it.
+
 **Usage:**
 
 ```yaml
