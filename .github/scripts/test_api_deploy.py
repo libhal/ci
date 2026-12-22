@@ -108,6 +108,16 @@ class ApiDeployTest(unittest.TestCase):
     def create_deploy_branch(self):
         self.git("-C", str(self.api), "branch", LIBRARY, "main")
 
+    def merge_deploy_branch(self, delete=True):
+        """Squash merge the deploy branch into main, as libhal/api does"""
+        work = str(self.root / "work")
+        self.git("-C", work, "fetch", "-q", "origin")
+        self.git("-C", work, "merge", "--squash", f"origin/{LIBRARY}")
+        self.git("-C", work, "commit", "-q", "-m", "Merge")
+        self.git("-C", work, "push", "-q", "origin", "main")
+        if delete:
+            self.git("-C", str(self.api), "branch", "-D", LIBRARY)
+
     def deploy(self, version, files=()):
         """Deploy a build that holds index.html and the given extra files"""
         build = self.docs / version
@@ -201,6 +211,54 @@ class ApiDeployTest(unittest.TestCase):
 
         # Verify
         self.assertFalse(result)
+
+    # ============================ Same build ==============================
+
+    def test_unchanged_docs_are_not_pushed(self):
+        # Setup: main already has this build
+        self.publish({"main": "main"})
+        self.assertTrue(self.deploy("main"))
+        self.merge_deploy_branch()
+        self.find_pr.return_value = None
+        pushes = self.before_push(lambda push_number: None)
+
+        # Exercise
+        result = self.deploy("main")
+
+        # Verify
+        self.assertTrue(result)
+        self.assertEqual(pushes, [])
+        self.post.assert_not_called()
+
+    def test_unchanged_docs_on_a_merged_branch_are_not_pushed(self):
+        # Setup: main already has this build, and the branch wasn't deleted
+        self.publish({"main": "main"})
+        self.assertTrue(self.deploy("main"))
+        self.merge_deploy_branch(delete=False)
+        self.find_pr.return_value = None
+        pushes = self.before_push(lambda push_number: None)
+
+        # Exercise
+        result = self.deploy("main")
+
+        # Verify
+        self.assertTrue(result)
+        self.assertEqual(pushes, [])
+        self.post.assert_not_called()
+
+    def test_unchanged_docs_get_their_missing_pull_request(self):
+        # Setup: the docs were pushed, but creating the pull request failed
+        self.publish({"main": "main"})
+        self.find_pr.return_value = None
+        self.refuse_pull_request()
+        self.deploy("main")
+        self.post.reset_mock()
+
+        # Exercise
+        self.deploy("main")
+
+        # Verify
+        self.post.assert_called_once()
 
     # ========================== Version folders ===========================
 

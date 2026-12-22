@@ -300,8 +300,8 @@ def commit_docs(api_repo,
         commit_message: Message for the commit
 
     Returns:
-        bool: False if newer docs are already published, so there is nothing
-        to push
+        bool: False if main already has these docs or newer ones, so there is
+        nothing to push
     """
     api_repo.git.fetch('--prune', 'origin')
 
@@ -354,8 +354,17 @@ def commit_docs(api_repo,
     generate_switcher_json(repo_dir, repo_name, published, organization)
 
     api_repo.git.add(A=True)
-    api_repo.git.commit('-m', commit_message)
-    return True
+    if api_repo.git.status('--porcelain'):
+        api_repo.git.commit('-m', commit_message)
+        return True
+
+    # The build is the same as the published one. If it's only on the deploy
+    # branch, carry on, since the deploy that pushed it may have failed to
+    # create the pull request.
+    print(f"The docs of {repo_name} {version} haven't changed")
+    unmerged = api_repo.git.diff(
+        '--name-only', 'origin/main', 'HEAD', '--', repo_name)
+    return unmerged != ""
 
 
 def create_pr_or_update_branch_on_api_repo(
